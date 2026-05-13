@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ⅲ. 유럽의 자연환경 학습 퀴즈</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
+        body { font-family: 'Noto+Sans+KR', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .neo-btn { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .neo-btn:active { transform: scale(0.95); }
+        input[type="password"] { -webkit-text-security: disc; }
+        input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display: none; }
+        .hotspot-map { position: relative; display: inline-block; cursor: crosshair; }
+        .hotspot-target { position: absolute; border: 3px solid #22c55e; border-radius: 50%; pointer-events: none; display: none; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4">
+
+    <!-- ⭐ 교사가 직접 채워 넣는 기본값 상수 -->
+    <script>
+        const DEFAULT_SCRIPT_URL    = 'https://script.google.com/macros/s/AKfycbyq4ez3pTbKI9Q0tWDcewebBBhnJm9PqBbLY3Y8Vag850UMGGZw7kuPiqciX03OGWJYcA/exec';  // ← 여기에 Apps Script URL 붙여넣기
+        const DEFAULT_TEACHER_EMAIL = '';  // ← 여기에 교사 이메일 붙여넣기 (선택)
+        const ADMIN_HASH = '118a91dd9d8f92a02d5ddc7881e260ba24ee44736859fb44262d942da0e0cb03'; // PIN 1159
+    </script>
+
+    <div id="app" class="w-full max-w-2xl">
+        <!-- 초기 로딩/인트로 화면 -->
+        <div id="intro-screen" class="glass rounded-3xl p-8 mt-10 text-center shadow-2xl">
+            <h1 class="text-3xl font-bold mb-2 text-green-400">Ⅲ. 유럽의 자연환경</h1>
+            <p class="text-slate-400 mb-8">중학교 사회 ① | 12문항 (객관식/OX/단답/핫스팟)</p>
+            
+            <div class="space-y-4 text-left">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-slate-400 mb-1">학년</label>
+                        <input type="number" id="std-grade" class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-green-500" value="1">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-slate-400 mb-1">반</label>
+                        <input type="number" id="std-class" class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-green-500" value="1">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-slate-400 mb-1">번호</label>
+                        <input type="number" id="std-number" class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-green-500" value="1">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-slate-400 mb-1">이름</label>
+                        <input type="text" id="std-name" class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="이름 입력">
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="startQuiz()" class="w-full mt-8 bg-green-500 hover:bg-green-600 text-slate-900 font-bold py-4 rounded-2xl neo-btn text-xl shadow-lg shadow-green-500/20">
+                퀴즈 시작하기 <i class="fas fa-play ml-2"></i>
+            </button>
+        </div>
+
+        <!-- 퀴즈 진행 화면 -->
+        <div id="quiz-screen" class="hidden mt-6">
+            <div class="flex justify-between items-center mb-4 px-2">
+                <span id="quiz-progress-text" class="text-sm font-medium text-green-400">문항 1 / 12</span>
+                <div class="w-48 h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="quiz-progress-bar" class="h-full bg-green-500 transition-all duration-300" style="width: 8.33%"></div>
+                </div>
+            </div>
+            
+            <div id="question-container" class="glass rounded-3xl p-6 shadow-xl min-h-[400px]">
+                <!-- 질문 내용이 동적으로 삽입됨 -->
+            </div>
+
+            <div id="feedback-container" class="hidden mt-4 p-4 rounded-2xl text-center font-bold"></div>
+
+            <button id="next-btn" onclick="handleNext()" class="hidden w-full mt-6 bg-slate-700 hover:bg-slate-600 py-4 rounded-2xl font-bold neo-btn">
+                다음 문항 <i class="fas fa-arrow-right ml-2"></i>
+            </button>
+        </div>
+
+        <!-- 결과 화면 -->
+        <div id="result-screen" class="hidden glass rounded-3xl p-8 mt-10 text-center shadow-2xl">
+            <h2 class="text-2xl font-bold mb-4">학습 결과</h2>
+            <div class="text-6xl font-black text-green-400 mb-2"><span id="res-score">0</span> / 12</div>
+            <p class="text-slate-400 mb-6" id="res-comment">수고하셨습니다!</p>
+            
+            <div class="grid grid-cols-2 gap-4 mb-8">
+                <div class="bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
+                    <div class="text-xs text-slate-500 uppercase">정답률</div>
+                    <div class="text-xl font-bold" id="res-pct">0%</div>
+                </div>
+                <div class="bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
+                    <div class="text-xs text-slate-500 uppercase">소요 시간</div>
+                    <div class="text-xl font-bold" id="res-time">00:00</div>
+                </div>
+            </div>
+
+            <button onclick="location.reload()" class="w-full bg-green-500 text-slate-900 font-bold py-4 rounded-2xl neo-btn mb-4">
+                다시 풀기
+            </button>
+        </div>
+    </div>
+
+    <!-- 관리자 패널 버튼 -->
+    <button onclick="openAdminModal()" class="fixed bottom-4 right-4 text-slate-600 hover:text-slate-400 text-xs">
+        <i class="fas fa-cog"></i> 관리자
+    </button>
+
+    <!-- 관리자 모달 -->
+    <div id="admin-modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
+        <div class="glass w-full max-w-md rounded-3xl p-6">
+            <div id="admin-auth">
+                <h3 class="text-xl font-bold mb-4 text-center">관리자 인증</h3>
+                <input type="password" id="admin-pin" autocomplete="off" inputmode="numeric" placeholder="관리자 PIN" 
+                       class="w-full bg-slate-800 border border-slate-700 rounded-xl p-4 text-center text-2xl tracking-widest focus:outline-none mb-4">
+                <div id="admin-error" class="text-red-500 text-sm text-center mb-4 hidden">PIN 번호가 일치하지 않습니다.</div>
+                <button onclick="verifyAdmin()" class="w-full bg-green-500 text-slate-900 font-bold py-3 rounded-xl neo-btn">인증하기</button>
+                <button onclick="closeAdminModal()" class="w-full mt-2 text-slate-400 py-2">취소</button>
+            </div>
+            <div id="admin-panel" class="hidden space-y-4">
+                <h3 class="text-xl font-bold mb-2">관리자 설정</h3>
+                <div id="url-source-badge" class="text-xs px-2 py-1 rounded bg-slate-700 inline-block mb-2 text-slate-300">로그인 중...</div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Apps Script URL</label>
+                    <input type="text" id="cfg-url" class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-sm focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">교사 수신 이메일 (PDF용)</label>
+                    <input type="text" id="cfg-email" class="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-sm focus:outline-none">
+                </div>
+                <button onclick="saveAdminSettings()" class="w-full bg-green-500 text-slate-900 font-bold py-3 rounded-xl">저장 및 적용</button>
+                <button onclick="closeAdminModal()" class="w-full mt-2 text-slate-400 py-2 border border-slate-700 rounded-xl">닫기</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 12문항 데이터 셋업 (교과서 기반)
+        const quizData = [
+            {
+                id: 'q1', type: 'multiple',
+                question: '유럽의 지형 형성에 대한 설명으로 옳지 않은 것은?',
+                options: ['북부와 남부에는 험준한 산맥들이 분포한다.', '중부 지역에는 광활한 평원이 넓게 나타난다.', '남부 유럽의 신기 습곡 산지는 형성 시기가 비교적 늦다.', '북부 유럽의 안정 지괴는 고생대 이전에 형성되었다.', '유럽의 모든 산맥은 같은 시기에 형성되어 높이가 비슷하다.'],
+                answerIndex: 4,
+                explanation: '유럽의 산맥은 형성 시기에 따라 높이와 험준함이 다릅니다. 알프스 같은 신기 습곡 산맥은 높고 험준하지만, 고기 습곡 산맥은 오랜 침식으로 낮고 완만합니다.'
+            },
+            {
+                id: 'q2', type: 'multiple',
+                question: '유럽 기후에 가장 큰 영향을 끼치는 바람과 해류의 조합으로 옳은 것은?',
+                options: ['편서풍 - 난류', '무역풍 - 한류', '계절풍 - 난류', '편동풍 - 한류', '국지풍 - 난류'],
+                answerIndex: 0,
+                explanation: '유럽은 일 년 내내 바다에서 불어오는 편서풍과 대서양의 따뜻한 해류(난류)의 영향으로 같은 위도의 다른 지역보다 온화합니다.'
+            },
+            {
+                id: 'q3', type: 'multiple',
+                question: '지중해성 기후 지역의 여름철 특징으로 옳은 것은?',
+                options: ['매일 오후에 소나기가 내린다.', '기온이 낮고 눈이 많이 내린다.', '고온 건조하며 햇볕이 강하다.', '강수량이 일정하여 농사가 잘 된다.', '안개가 자주 끼고 일조량이 부족하다.'],
+                answerIndex: 2,
+                explanation: '지중해성 기후의 여름은 아열대 고압대의 영향으로 매우 덥고 건조한 것이 특징입니다.'
+            },
+            {
+                id: 'q4', type: 'multiple',
+                question: '서안 해양성 기후 지역에 대한 설명으로 옳은 것을 고르세요.',
+                options: ['여름에 매우 건조하여 수목 농업을 한다.', '겨울이 매우 길고 추워 타이가가 분포한다.', '일 년 내내 강수량이 고르고 기온 연교차가 작다.', '주로 북부 유럽과 동부 유럽 내륙에 나타난다.', '여름철 고온 다습한 기후로 벼농사가 활발하다.'],
+                answerIndex: 2,
+                explanation: '서안 해양성 기후는 편서풍과 난류의 영향으로 연중 비가 고르게 내리며 연교차가 작은 온화한 기후입니다.'
+            },
+            {
+                id: 'q5', type: 'multiple',
+                question: '유럽의 냉대 기후 지역에서 볼 수 있는 식생 경관은?',
+                options: ['선인장과 가시나무림', '넓은 잎의 활엽수림', '침엽수림 지대인 타이가', '지중해 연안의 올리브 나무', '열대 우림의 밀림'],
+                answerIndex: 2,
+                explanation: '북부 및 동부 유럽의 냉대 기후 지역에는 잎이 뾰족한 침엽수림인 타이가(Taiga)가 넓게 분포합니다.'
+            },
+            {
+                id: 'q6', type: 'ox',
+                question: '런던은 로마보다 위도가 높지만 겨울철 평균 기온은 더 높다.',
+                answer: false,
+                explanation: '런던은 온화하지만, 위도가 훨씬 낮은 남부의 로마가 겨울 기온은 더 높습니다.'
+            },
+            {
+                id: 'q7', type: 'ox',
+                question: '유럽은 중위도 대륙 서안에 위치하여 편서풍의 영향을 강하게 받는다.',
+                answer: true,
+                explanation: '맞습니다. 대서양에서 불어오는 편서풍이 습윤하고 따뜻한 공기를 내륙으로 운반합니다.'
+            },
+            {
+                id: 'q8', type: 'ox',
+                question: '알프스산맥은 고생대에 형성되어 오랜 침식을 받아 산세가 완만하다.',
+                answer: false,
+                explanation: '알프스산맥은 신생대에 형성된 신기 습곡 산지로, 높고 험준한 산세가 특징입니다.'
+            },
+            {
+                id: 'q9', type: 'short',
+                question: '유럽 서부 해안에 일 년 내내 바다로부터 불어와 온화한 기후를 만드는 바람의 이름은?',
+                answers: ['편서풍'],
+                explanation: '편서풍은 위도 30~60도 부근에서 일 년 내내 서쪽에서 동쪽으로 부는 바람입니다.'
+            },
+            {
+                id: 'q10', type: 'short',
+                question: '러시아와 북부 유럽의 냉대 기후 지역에 넓게 분포하는 침엽수림 지대를 무엇이라 하는가?',
+                answers: ['타이가'],
+                explanation: '타이가는 냉대 기후의 상징적인 식생으로 침엽수가 빽빽하게 들어선 숲을 말합니다.'
+            },
+            {
+                id: 'q11', type: 'hotspot',
+                question: '지도에서 신생대에 형성된 높고 험준한 산맥인 [알프스산맥] 위치를 클릭하세요.',
+                image: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80', // 임시 이미지
+                targets: [{x: 48, y: 55, r: 10, label: '알프스산맥'}],
+                explanation: '알프스산맥은 유럽 중남부에 위치한 신기 습곡 산맥입니다.'
+            },
+            {
+                id: 'q12', type: 'hotspot',
+                question: '유럽 대륙 북쪽에 위치하여 빙하 지형과 고기 산지가 나타나는 [스칸디나비아산맥] 부근을 클릭하세요.',
+                image: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80', // 임시 이미지
+                targets: [{x: 52, y: 20, r: 12, label: '스칸디나비아산맥'}],
+                explanation: '스칸디나비아산맥은 북유럽 스칸디나비아 반도의 등줄기를 이루는 고기 산맥입니다.'
+            }
+        ];
+
+        let state = {
+            currentIdx: 0,
+            answers: [],
+            startTime: null,
+            endTime: null,
+            studentInfo: {},
+            failedAttempts: 0,
+            lockUntil: 0
+        };
+
+        function startQuiz() {
+            const name = document.getElementById('std-name').value.trim();
+            if(!name) { alert('이름을 입력해 주세요.'); return; }
+            
+            state.studentInfo = {
+                grade: document.getElementById('std-grade').value,
+                class: document.getElementById('std-class').value,
+                number: document.getElementById('std-number').value,
+                name: name
+            };
+            
+            state.startTime = new Date();
+            document.getElementById('intro-screen').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+            renderQuestion();
+        }
+
+        function renderQuestion() {
+            const q = quizData[state.currentIdx];
+            const container = document.getElementById('question-container');
+            const progressText = document.getElementById('quiz-progress-text');
+            const progressBar = document.getElementById('quiz-progress-bar');
+            
+            progressText.textContent = `문항 ${state.currentIdx + 1} / ${quizData.length}`;
+            progressBar.style.width = `${((state.currentIdx + 1) / quizData.length) * 100}%`;
+            
+            let html = `<div class="mb-4"><span class="inline-block px-3 py-1 bg-green-500/20 text-green-400 rounded-full text-xs font-bold mb-2">${getTypeLabel(q.type)}</span><h2 class="text-xl font-bold leading-snug">${q.question}</h2></div>`;
+
+            if (q.type === 'multiple') {
+                html += `<div class="space-y-3 mt-6">`;
+                q.options.forEach((opt, i) => {
+                    const labels = ['①','②','③','④','⑤'];
+                    html += `<button onclick="checkAnswer(${i})" class="w-full text-left p-4 rounded-2xl bg-slate-800/50 border border-slate-700 hover:border-green-500 hover:bg-slate-800 transition-all flex items-center min-h-[56px]">
+                        <span class="text-xl mr-4 text-green-500">${labels[i]}</span>
+                        <span>${opt}</span>
+                    </button>`;
+                });
+                html += `</div>`;
+            } else if (q.type === 'ox') {
+                html += `<div class="grid grid-cols-2 gap-4 mt-10">
+                    <button onclick="checkAnswer(true)" class="p-8 rounded-3xl bg-blue-500/20 border border-blue-500/50 hover:bg-blue-500/30 text-4xl text-blue-400 neo-btn"><i class="fas fa-circle-notch"></i></button>
+                    <button onclick="checkAnswer(false)" class="p-8 rounded-3xl bg-red-500/20 border border-red-500/50 hover:bg-red-500/30 text-4xl text-red-400 neo-btn"><i class="fas fa-times"></i></button>
+                </div>`;
+            } else if (q.type === 'short') {
+                html += `<div class="mt-8">
+                    <input type="text" id="short-ans" class="w-full bg-slate-800 border-2 border-slate-700 rounded-2xl p-4 text-center text-xl focus:outline-none focus:border-green-500" placeholder="정답 입력 후 엔터">
+                    <button onclick="checkAnswer(document.getElementById('short-ans').value)" class="w-full mt-4 bg-green-500 text-slate-900 font-bold py-4 rounded-2xl">제출하기</button>
+                </div>`;
+            } else if (q.type === 'hotspot') {
+                html += `<div class="mt-4 flex justify-center">
+                    <div class="hotspot-map" onclick="handleHotspot(event)">
+                        <img src="${q.image}" class="rounded-xl max-h-[300px] opacity-80 border border-slate-700">
+                        <div id="hotspot-marker" class="hotspot-target"></div>
+                    </div>
+                </div><p class="text-xs text-center text-slate-500 mt-2">이미지 위 정답 위치를 클릭하세요.</p>`;
+            }
+
+            container.innerHTML = html;
+            document.getElementById('feedback-container').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+            
+            if(q.type === 'short') {
+                document.getElementById('short-ans').focus();
+                document.getElementById('short-ans').onkeypress = (e) => { if(e.key==='Enter') checkAnswer(e.target.value); };
+            }
+        }
+
+        function checkAnswer(userAns) {
+            if (state.answers[state.currentIdx] !== undefined) return;
+            
+            const q = quizData[state.currentIdx];
+            let isCorrect = false;
+            let displayAnswer = "";
+
+            if (q.type === 'multiple') {
+                isCorrect = (userAns === q.answerIndex);
+                displayAnswer = q.options[q.answerIndex];
+                userAns = q.options[userAns];
+            } else if (q.type === 'ox') {
+                isCorrect = (userAns === q.answer);
+                displayAnswer = q.answer ? "O" : "X";
+                userAns = userAns ? "O" : "X";
+            } else if (q.type === 'short') {
+                const clean = userAns.trim().replace(/\s/g, '');
+                isCorrect = q.answers.some(a => a.replace(/\s/g, '') === clean);
+                displayAnswer = q.answers[0];
+            }
+
+            state.answers[state.currentIdx] = {
+                id: q.id, type: q.type, question: q.question,
+                correctAnswer: displayAnswer, studentAnswer: userAns,
+                isCorrect, explanation: q.explanation
+            };
+
+            showFeedback(isCorrect, q.explanation, displayAnswer);
+        }
+
+        function handleHotspot(e) {
+            if (state.answers[state.currentIdx] !== undefined) return;
+            const q = quizData[state.currentIdx];
+            const rect = e.target.getBoundingClientRect();
+            const x = ((e.clientX - rect.left) / rect.width) * 100;
+            const y = ((e.clientY - rect.top) / rect.height) * 100;
+            
+            const target = q.targets[0];
+            const dist = Math.sqrt(Math.pow(x - target.x, 2) + Math.pow(y - target.y, 2));
+            const isCorrect = dist <= target.r;
+
+            // 마커 표시
+            const marker = document.getElementById('hotspot-marker');
+            marker.style.left = (x - 4) + '%'; marker.style.top = (y - 4) + '%';
+            marker.style.width = '8%'; marker.style.height = '8%';
+            marker.style.display = 'block';
+            marker.style.borderColor = isCorrect ? '#22c55e' : '#ef4444';
+
+            state.answers[state.currentIdx] = {
+                id: q.id, type: q.type, question: q.question,
+                correctAnswer: target.label, studentAnswer: `(${Math.round(x)},${Math.round(y)}) 클릭`,
+                isCorrect, explanation: q.explanation
+            };
+
+            showFeedback(isCorrect, q.explanation, target.label);
+        }
+
+        function showFeedback(isCorrect, explanation, correctAns) {
+            const fb = document.getElementById('feedback-container');
+            fb.classList.remove('hidden', 'bg-green-500/20', 'bg-red-500/20', 'text-green-400', 'text-red-400');
+            
+            if (isCorrect) {
+                fb.classList.add('bg-green-500/20', 'text-green-400');
+                fb.innerHTML = `<i class="fas fa-check-circle mr-2"></i> 정답입니다!`;
+            } else {
+                fb.classList.add('bg-red-500/20', 'text-red-400');
+                fb.innerHTML = `<i class="fas fa-times-circle mr-2"></i> 오답입니다. (정답: ${correctAns})`;
+            }
+            fb.innerHTML += `<div class="mt-2 text-sm font-normal text-slate-300 text-left bg-slate-900/50 p-3 rounded-xl">${explanation}</div>`;
+            
+            document.getElementById('next-btn').classList.remove('hidden');
+        }
+
+        function handleNext() {
+            if (state.currentIdx < quizData.length - 1) {
+                state.currentIdx++;
+                renderQuestion();
+            } else {
+                finishQuiz();
+            }
+        }
+
+        async function finishQuiz() {
+            state.endTime = new Date();
+            const score = state.answers.filter(a => a.isCorrect).length;
+            const durationSec = Math.floor((state.endTime - state.startTime) / 1000);
+            const percentage = Math.round((score / quizData.length) * 100);
+            
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            
+            document.getElementById('res-score').textContent = score;
+            document.getElementById('res-pct').textContent = percentage + '%';
+            document.getElementById('res-time').textContent = formatTime(durationSec);
+
+            // 데이터 전송 준비
+            const payload = {
+                quizTitle: "Ⅲ. 유럽의 자연환경",
+                subject: "사회",
+                unit: "유럽의 국가 및 자연환경",
+                ...state.studentInfo,
+                score, totalQuestions: quizData.length, percentage,
+                wrongCount: quizData.length - score,
+                duration: formatTime(durationSec),
+                durationSec,
+                typeBreakdown: { multiple: 5, ox: 3, short: 2, hotspot: 2 },
+                teacherEmail: getTeacherEmail(),
+                questions: state.answers
+            };
+
+            await submitResult(payload);
+        }
+
+        function formatTime(s) {
+            const m = Math.floor(s / 60);
+            const sec = s % 60;
+            return `${m}분 ${sec}초`;
+        }
+
+        function getTypeLabel(type) {
+            const labels = { multiple: '객관식', ox: 'OX퀴즈', short: '단답형', hotspot: '지도 클릭' };
+            return labels[type] || type;
+        }
+
+        // --- 관리자 & 전송 로직 ---
+        function getScriptUrl() { return localStorage.getItem('appsScriptUrl') || DEFAULT_SCRIPT_URL; }
+        function getTeacherEmail() { return localStorage.getItem('teacherEmail') || DEFAULT_TEACHER_EMAIL; }
+
+        async function submitResult(payload) {
+            // 로컬 저장 (백업)
+            const history = JSON.parse(localStorage.getItem('quiz_history') || '[]');
+            history.push({ date: new Date().toISOString(), ...payload });
+            localStorage.setItem('quiz_history', JSON.stringify(history));
+
+            const url = getScriptUrl();
+            if (!url) {
+                console.warn('Apps Script URL 미설정 - 로컬에만 저장됨');
+                return;
+            }
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors', // 배포 상황에 따라 변경 가능
+                    body: JSON.stringify(payload)
+                });
+                console.log('전송 시도 완료');
+            } catch (err) {
+                console.error('전송 실패:', err);
+            }
+        }
+
+        // --- 관리자 모달 함수 ---
+        function openAdminModal() { 
+            if (Date.now() < state.lockUntil) {
+                alert(`보안 잠금 중입니다. ${Math.ceil((state.lockUntil - Date.now())/1000)}초 후 시도하세요.`);
+                return;
+            }
+            document.getElementById('admin-modal').classList.remove('hidden'); 
+        }
+        function closeAdminModal() { 
+            document.getElementById('admin-modal').classList.add('hidden');
+            document.getElementById('admin-auth').classList.remove('hidden');
+            document.getElementById('admin-panel').classList.add('hidden');
+            document.getElementById('admin-pin').value = '';
+        }
+
+        async function verifyAdmin() {
+            const pin = document.getElementById('admin-pin').value;
+            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pin));
+            const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
+            
+            if (hex === ADMIN_HASH) {
+                state.failedAttempts = 0;
+                document.getElementById('admin-auth').classList.add('hidden');
+                document.getElementById('admin-panel').classList.remove('hidden');
+                renderAdminPanel();
+            } else {
+                state.failedAttempts++;
+                document.getElementById('admin-error').classList.remove('hidden');
+                if (state.failedAttempts >= 5) {
+                    state.lockUntil = Date.now() + 60000;
+                    alert('5회 실패로 60초간 잠금됩니다.');
+                    closeAdminModal();
+                }
+            }
+        }
+
+        function renderAdminPanel() {
+            const storedUrl = localStorage.getItem('appsScriptUrl');
+            const storedEmail = localStorage.getItem('teacherEmail');
+            document.getElementById('cfg-url').value = storedUrl || DEFAULT_SCRIPT_URL;
+            document.getElementById('cfg-email').value = storedEmail || DEFAULT_TEACHER_EMAIL;
+
+            const badge = document.getElementById('url-source-badge');
+            if (storedUrl) {
+                badge.textContent = '🟢 관리자 설정 URL 사용 중';
+                badge.className = 'text-xs px-2 py-1 rounded bg-green-900/50 text-green-400 inline-block mb-2';
+            } else if (DEFAULT_SCRIPT_URL) {
+                badge.textContent = '🔵 코드 기본값 URL 사용 중';
+                badge.className = 'text-xs px-2 py-1 rounded bg-blue-900/50 text-blue-400 inline-block mb-2';
+            } else {
+                badge.textContent = '🔴 URL 미설정 — 전송 불가';
+                badge.className = 'text-xs px-2 py-1 rounded bg-red-900/50 text-red-400 inline-block mb-2';
+            }
+        }
+
+        function saveAdminSettings() {
+            const url = document.getElementById('cfg-url').value.trim();
+            const email = document.getElementById('cfg-email').value.trim();
+            if (url) localStorage.setItem('appsScriptUrl', url); else localStorage.removeItem('appsScriptUrl');
+            if (email) localStorage.setItem('teacherEmail', email); else localStorage.removeItem('teacherEmail');
+            alert('저장되었습니다.');
+            closeAdminModal();
+        }
+    </script>
+</body>
+</html>
